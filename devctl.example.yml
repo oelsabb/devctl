@@ -1,0 +1,72 @@
+project: my-ai-app
+
+services:
+  postgres:
+    type: docker
+    image: postgres:16
+    ports:
+      - "5432:5432"
+    env:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    healthcheck:
+      type: tcp
+      host: localhost
+      port: 5432
+      interval_seconds: 2
+      timeout_seconds: 30
+    stop:
+      strategy: docker-stop
+
+  redis:
+    type: docker
+    image: redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      type: tcp
+      host: localhost
+      port: 6379
+      interval_seconds: 2
+      timeout_seconds: 30
+
+  api:
+    type: process
+    command: uvicorn app.main:app --reload --port 8000
+    cwd: backend
+    env_file: .env
+    depends_on:
+      - postgres
+      - redis
+    healthcheck:
+      type: http
+      url: http://localhost:8000/health
+      interval_seconds: 2
+      timeout_seconds: 60
+    stop:
+      strategy: process-group
+
+  frontend:
+    type: process
+    command: npm run dev
+    cwd: frontend
+    depends_on:
+      - api
+    healthcheck:
+      type: http
+      url: http://localhost:3000
+      interval_seconds: 2
+      timeout_seconds: 60
+
+  gpu-instance:
+    type: remote
+    provider: aws
+    instance_id: i-xxxxxxxxxxxx
+    region: eu-central-1
+    start:
+      command: aws ec2 start-instances --instance-ids i-xxxxxxxxxxxx --region eu-central-1
+    stop:
+      command: aws ec2 stop-instances --instance-ids i-xxxxxxxxxxxx --region eu-central-1
+    cost_sensitive: true
+    auto_stop: true
